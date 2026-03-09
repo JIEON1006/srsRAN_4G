@@ -60,6 +60,7 @@ static bool              do_metrics     = false;
 static metrics_stdout*   metrics_screen = nullptr;
 static srslog::sink*     log_sink       = nullptr;
 static std::atomic<bool> running        = {true};
+static std::atomic<bool> force_exit_on_signal{false};
 
 /**********************************************************************
  *  Program arguments processing
@@ -718,11 +719,23 @@ static void     emergency_cleanup_handler(void* data)
 
 static void signal_handler()
 {
+  if (force_exit_on_signal.load(std::memory_order_relaxed)) {
+    exit(0);
+  }
   running = false;
 }
 
 int main(int argc, char* argv[])
 {
+  std::string exe_name = argv[0] != nullptr ? argv[0] : "";
+  size_t      pos      = exe_name.find_last_of('/');
+  if (pos != std::string::npos) {
+    exe_name = exe_name.substr(pos + 1);
+  }
+  if (exe_name == "srsue-5gc15" || exe_name == "srsue15") {
+    force_exit_on_signal.store(true, std::memory_order_relaxed);
+  }
+
   srsran_register_signal_handler(signal_handler);
   add_emergency_cleanup_handler(emergency_cleanup_handler, nullptr);
   srsran_debug_handle_crash(argc, argv);
